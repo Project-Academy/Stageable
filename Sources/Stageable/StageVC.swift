@@ -43,6 +43,10 @@ open class StageVC: UIViewController {
     /// Duration of the enter phase.
     public var enterDuration: TimeInterval = 0.45
 
+    /// An entrance starts already moving (in its whole distance a second): from rest, a spring's first
+    /// tenth of a second barely moves, which a prop spends still out of sight past its edge.
+    static let entranceKick = CGVector(dx: 3, dy: 3)
+
     /**
      The animation primitive every phase runs on: one spring, one delay, one
      completion. Internal so tests can substitute a stub — F6 is a claim about
@@ -55,7 +59,7 @@ open class StageVC: UIViewController {
         // well after the motion has ended, and the stage sat blank between the phases for that long (~0.5 s).
         let timing: UITimingCurveProvider = bounce == 0
             ? UICubicTimingParameters(animationCurve: .easeIn)
-            : UISpringTimingParameters(duration: duration, bounce: bounce, initialVelocity: .zero)
+            : UISpringTimingParameters(duration: duration, bounce: bounce, initialVelocity: StageVC.entranceKick)
         let animator = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
         animator.addAnimations(animations)
         animator.addCompletion { _ in completion() }
