@@ -78,7 +78,7 @@ open class StageVC: UIViewController {
      completes. A phase with no animators takes no time — `completion` runs
      synchronously and ``animate`` is never touched (F6).
      */
-    private func runPhase(_ phase: Phase, moves: [Move],
+    private func runPhase(_ phase: Phase, timing: StageTiming, moves: [Move],
                           chrome chromeRiding: [Chrome], chromePresent: Bool,
                           completion: @escaping () -> Void) {
         var animators: [(delay: TimeInterval, animations: () -> Void)] = moves.map { move in
@@ -89,7 +89,7 @@ open class StageVC: UIViewController {
         }
         guard !animators.isEmpty else { return completion() }
 
-        let duration = phase == .exit ? exitDuration : enterDuration
+        let duration = phase == .exit ? timing.exit : timing.enter
         let bounce: CGFloat = phase == .exit ? 0 : 0.1
         var remaining = animators.count
         for entry in animators {
@@ -381,13 +381,17 @@ open class StageVC: UIViewController {
         // rides. Evaluated once — the destination is fixed from plan-issue.
         let chromeRiding = chromeChanges(ridingPhases: outgoing != nil)
 
+        // The screen this transition is about: the one leaving for good, else the one arriving.
+        let subject: any Stageable = exit == .removed ? (outgoing ?? incoming) : incoming
+        let timing = subject.stageTiming ?? StageTiming(exit: exitDuration, enter: enterDuration)
+
         // Steps 1–5 exist only when something is leaving. First install skips
         // them — its chrome has no exit phase to ride, so it reconciles bare
         // before the seam (absent chrome must not appear over the first screen).
         guard let outgoing else {
             applyChrome(chromeRiding.absent, present: false)
             applyChrome(chromeRiding.present, present: true)
-            enterThroughSeam(from: nil, incoming: incoming, adopting: adopting,
+            enterThroughSeam(from: nil, incoming: incoming, adopting: adopting, timing: timing,
                              chromeEntering: [], completion: completion)
             return
         }
@@ -404,7 +408,7 @@ open class StageVC: UIViewController {
         // becoming absent rides along. A covered screen's ledger entry
         // outlives this transition; the pop back restores it.
         let parkingMoves = parkRecording(outgoing)
-        runPhase(.exit, moves: parkingMoves,
+        runPhase(.exit, timing: timing, moves: parkingMoves,
                  chrome: chromeRiding.absent, chromePresent: false) { [weak self] in
             guard let self else { return }
             outgoing.view.removeFromSuperview()
@@ -425,7 +429,7 @@ open class StageVC: UIViewController {
             }
             self.emitDidEnd(.exit)
 
-            self.enterThroughSeam(from: outgoing, incoming: incoming, adopting: adopting,
+            self.enterThroughSeam(from: outgoing, incoming: incoming, adopting: adopting, timing: timing,
                                   chromeEntering: chromeRiding.present, completion: completion)
         }
         // A new screen is laid out while the exit plays, out of sight, so the seam has nothing
@@ -462,7 +466,7 @@ open class StageVC: UIViewController {
 
     /// A7 steps 6–9: the seam, the enter phase, the landing.
     private func enterThroughSeam(from outgoing: (any Stageable)?, incoming: any Stageable,
-                                  adopting: Bool, chromeEntering: [Chrome],
+                                  adopting: Bool, timing: StageTiming, chromeEntering: [Chrome],
                                   completion: ((Outcome) -> Void)?) {
         // 6 — the seam, in A7's exact order. Transform is reset before frame,
         // or the translation is baked into `center`; parked views are restored
@@ -489,7 +493,7 @@ open class StageVC: UIViewController {
 
         // 7: the enter phase — everything parked comes back to its recorded
         // value, and chrome becoming present rides along.
-        runPhase(.enter, moves: restoreMoves(incoming),
+        runPhase(.enter, timing: timing, moves: restoreMoves(incoming),
                  chrome: chromeEntering, chromePresent: true) { [weak self] in
             guard let self else { return }
             self.ledger.removeValue(forKey: ObjectIdentifier(incoming))    // settled by the phase

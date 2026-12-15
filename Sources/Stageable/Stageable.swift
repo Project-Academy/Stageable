@@ -81,6 +81,18 @@ public protocol Stageable: UIViewController {
     /// leaves. Build here what the entrance would otherwise build at the seam, where the main thread holds the stage
     /// still. Not called for the first screen, a covered screen coming back, or a screen already on the stage.
     func didRehearse()
+
+    /// How long this screen's transitions take, when not the stage's own (``StageVC/exitDuration``,
+    /// ``StageVC/enterDuration``). A transition takes it from the screen it is about: the one pushed, or the one
+    /// leaving for good. Nil keeps the stage's.
+    var stageTiming: StageTiming? { get }
+}
+
+/// The two phases of a transition, in seconds: the outgoing screen's exit, then the incoming one's entrance.
+public struct StageTiming: Equatable, Sendable {
+    public var exit: TimeInterval
+    public var enter: TimeInterval
+    public init(exit: TimeInterval, enter: TimeInterval) { self.exit = exit; self.enter = enter }
 }
 
 public extension Stageable {
@@ -89,6 +101,7 @@ public extension Stageable {
     func willExit(_ exit: Exit) { }
     func didExit(_ exit: Exit) { }
     func didRehearse() { }
+    var stageTiming: StageTiming? { nil }
 
     /// The ``StageVC`` this screen is on, if any.
     ///
