@@ -12,7 +12,7 @@ Inside, the framework is two halves: a pure state machine (`Navigator` — the s
 
 | The stage owns | The screen owns |
 |---|---|
-| **The stack** — `push`, `pop`, `popToRoot`, `replaceTop`, `setRoot`. Nothing else adds or removes a screen. | **Its props** — which views move, from which edge, after what delay. Data, not code. |
+| **The stack** — `push`, `pop`, `popToRoot`, `replaceTop`, `setRoot`, `setStack`. Nothing else adds or removes a screen. | **Its props** — which views move, from which edge, after what delay. Data, not code. |
 | **Transition timing** — `exitDuration` (0.35), `enterDuration` (0.45), spring, stagger, ordering. | **Its own content and state**, for as long as it is on the stack. |
 | **Chrome** — views that outlive the screens, present or absent by a rule, kept above every screen. | **Its lifecycle hooks** — the things a transform can't express: fades, layout changes, resets. |
 | **Every view it moves** — each is put back to the value recorded when it was moved, never to what it observes later. | |
