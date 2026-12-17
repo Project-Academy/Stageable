@@ -59,10 +59,12 @@ public enum Command {
     case popToRoot(completion: ((Outcome) -> Void)?)
     case replaceTop(any Stageable, completion: ((Outcome) -> Void)?)
     case setRoot(any Stageable, completion: ((Outcome) -> Void)?)
+    /** The whole stack, root first. See ``StageVC/setStack(_:completion:)``. */
+    case setStack([any Stageable], completion: ((Outcome) -> Void)?)
 
     var completion: ((Outcome) -> Void)? {
         switch self {
-        case .push(_, let c), .replaceTop(_, let c), .setRoot(_, let c): return c
+        case .push(_, let c), .replaceTop(_, let c), .setRoot(_, let c), .setStack(_, let c): return c
         case .pop(let c), .popToRoot(let c): return c
         }
     }
@@ -78,17 +80,20 @@ enum Plan {
                     incoming: any Stageable,
                     exit: Exit,
                     alsoLeaving: [any Stageable],
+                    buried: [any Stageable],
                     completion: ((Outcome) -> Void)?)
 
-    /// Screens leave the stack; nothing on screen changes. This is what
-    /// `setRoot` means when it names the screen already showing — the "go home"
-    /// button holding one instance. Without it the container would strike that
-    /// screen and re-present it, telling it that it left when it never did.
-    case strike(screens: [any Stageable], completion: ((Outcome) -> Void)?)
+    /**
+     Screens leave the stack, and screens new to it may be buried beneath the top; nothing on screen changes. This
+     is what `setRoot` means when it names the screen already showing — the "go home" button holding one instance —
+     and `setStack` when its top is already showing. Without it the container would strike that screen and
+     re-present it, telling it that it left when it never did.
+     */
+    case strike(screens: [any Stageable], buried: [any Stageable], completion: ((Outcome) -> Void)?)
 
     var completion: ((Outcome) -> Void)? {
         switch self {
-        case .transition(_, _, _, _, let c), .strike(_, let c): return c
+        case .transition(_, _, _, _, _, let c), .strike(_, _, let c): return c
         }
     }
 }
@@ -114,18 +119,21 @@ struct Navigator {
     /**
      Add a command, returning anything it voided.
 
-     A `setRoot` clears the queue HERE, not in `next()`: "the stack is now this"
-     supersedes whatever was queued — including an older `setRoot`, so the newest
-     root always wins. Clearing at consume time was FIFO, which performed the
-     older root and discarded the newer.
+     A `setRoot` or `setStack` clears the queue HERE, not in `next()`: "the stack
+     is now this" supersedes whatever was queued — including an older `setRoot`,
+     so the newest root always wins. Clearing at consume time was FIFO, which
+     performed the older root and discarded the newer.
 
      The container fires the returned completions (`.discarded`) before draining.
      */
     mutating func enqueue(_ command: Command) -> [(Command, Outcome)] {
         var voided: [(Command, Outcome)] = []
-        if case .setRoot = command {
+        switch command {
+        case .setRoot, .setStack:
             voided = queue.map { ($0, .discarded) }
             queue.removeAll()
+        default:
+            break
         }
         queue.append(command)
         return voided
@@ -158,7 +166,7 @@ struct Navigator {
                 stack.append(incoming)
                 return (.transition(outgoing: outgoing, incoming: incoming,
                                     exit: outgoing == nil ? .removed : .covered,
-                                    alsoLeaving: [], completion: command.completion), settled)
+                                    alsoLeaving: [], buried: [], completion: command.completion), settled)
 
             case .pop:
                 guard stack.count >= 2 else {
@@ -167,7 +175,7 @@ struct Navigator {
                 }
                 let outgoing = stack.removeLast()
                 return (.transition(outgoing: outgoing, incoming: stack[stack.count - 1],
-                                    exit: .removed, alsoLeaving: [],
+                                    exit: .removed, alsoLeaving: [], buried: [],
                                     completion: command.completion), settled)
 
             case .popToRoot:
@@ -179,14 +187,14 @@ struct Navigator {
                 let alsoLeaving = Array(stack.dropFirst())
                 stack = [stack[0]]
                 return (.transition(outgoing: outgoing, incoming: stack[0], exit: .removed,
-                                    alsoLeaving: alsoLeaving,
+                                    alsoLeaving: alsoLeaving, buried: [],
                                     completion: command.completion), settled)
 
             case .replaceTop(let incoming, _):
                 guard let outgoing = stack.last else {
                     stack = [incoming]
                     return (.transition(outgoing: nil, incoming: incoming, exit: .removed,
-                                        alsoLeaving: [], completion: command.completion), settled)
+                                        alsoLeaving: [], buried: [], completion: command.completion), settled)
                 }
                 // Naming the screen already showing changes nothing.
                 guard outgoing !== incoming else {
@@ -200,7 +208,7 @@ struct Navigator {
                 }
                 stack[stack.count - 1] = incoming
                 return (.transition(outgoing: outgoing, incoming: incoming, exit: .removed,
-                                    alsoLeaving: [], completion: command.completion), settled)
+                                    alsoLeaving: [], buried: [], completion: command.completion), settled)
 
             case .setRoot(let incoming, _):
                 // The queue was already cleared at enqueue — anything here now
@@ -218,10 +226,44 @@ struct Navigator {
                         continue
                     }
                     // Nothing enters or exits the screen; the rest just go.
-                    return (.strike(screens: leaving, completion: command.completion), settled)
+                    return (.strike(screens: leaving, buried: [], completion: command.completion), settled)
                 }
                 return (.transition(outgoing: leaving.last, incoming: incoming, exit: .removed,
-                                    alsoLeaving: Array(leaving.dropLast()),
+                                    alsoLeaving: Array(leaving.dropLast()), buried: [],
+                                    completion: command.completion), settled)
+
+            case .setStack(let screens, _):
+                // The queue was already cleared at enqueue, as for `setRoot`. A stack with no screens, or one naming a
+                // screen twice, has no meaning: the stage would strike a screen and re-present it.
+                guard let incoming = screens.last,
+                      Set(screens.map { ObjectIdentifier($0) }).count == screens.count
+                else {
+                    settled.append((command, .discarded))
+                    continue
+                }
+                let old = stack
+                let isNew = { (screen: any Stageable) in !old.contains { $0 === screen } }
+                let leaving = old.filter { screen in !screens.contains { $0 === screen } }
+                // Screens new to the stack under its top: adopted at once, entered only when they are uncovered.
+                let buried = screens.dropLast().filter(isNew)
+                stack = screens
+
+                // The top is already showing: nothing enters or exits the screen. What leaves goes, what is new is
+                // buried, and a stack that is already this did nothing.
+                if old.last === incoming {
+                    guard !leaving.isEmpty || !buried.isEmpty || !old.elementsEqual(screens, by: ===) else {
+                        settled.append((command, .noop))
+                        continue
+                    }
+                    return (.strike(screens: leaving, buried: Array(buried), completion: command.completion), settled)
+                }
+                // One transition, from what is showing to the new top. The screen showing is covered when the new
+                // stack keeps it (Back comes to it on the way down), removed when it doesn't.
+                let outgoing = old.last
+                let kept = outgoing.map { shown in screens.contains { $0 === shown } } ?? false
+                return (.transition(outgoing: outgoing, incoming: incoming,
+                                    exit: outgoing == nil || !kept ? .removed : .covered,
+                                    alsoLeaving: leaving.filter { $0 !== outgoing }, buried: Array(buried),
                                     completion: command.completion), settled)
             }
         }

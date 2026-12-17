@@ -110,6 +110,9 @@ open class StageVC: UIViewController {
     /// Destination depth, counted the same way.
     public var depth: Int { navigator.depth }
 
+    /** The destination stack, root first — what ``setStack(_:completion:)`` builds on to add to it. */
+    public var screens: [any Stageable] { navigator.stack }
+
     /// Whether the screen is in the destination stack.
     public func contains(_ screen: any Stageable) -> Bool { navigator.contains(screen) }
 
@@ -149,6 +152,22 @@ open class StageVC: UIViewController {
     /// transition finishes first; it is not pre-empted.
     public func setRoot(_ screen: any Stageable, completion: ((Outcome) -> Void)? = nil) {
         submit(.setRoot(screen, completion: completion))
+    }
+
+    /**
+     The stack is now `screens`, root first, reached in ONE transition: from the screen showing straight to the new
+     top, however many screens lie between. A link that names a screen four deep lands there in one move, and Back
+     then walks down through the rest as though they had been pushed one by one.
+
+     - Screens new to the stack beneath the top are adopted at once but not entered: none is laid out or told
+       anything until it is uncovered, when it enters as a covered screen coming back does.
+     - Screens already stacked that the new stack keeps stay as they are; the screen showing is covered if it is
+       kept, removed if not. Everything else leaves.
+     - Like `setRoot`, it supersedes whatever is queued; an in-flight transition finishes first.
+     - Empty, or naming a screen twice: `.discarded`. Already this stack: `.noop`.
+     */
+    public func setStack(_ screens: [any Stageable], completion: ((Outcome) -> Void)? = nil) {
+        submit(.setStack(screens, completion: completion))
     }
 
     private func submit(_ command: Command) {
@@ -357,11 +376,26 @@ open class StageVC: UIViewController {
     private func perform(_ plan: Plan) {
         inFlight = true
         switch plan {
-        case .transition(let outgoing, let incoming, let exit, let alsoLeaving, let completion):
+        case .transition(let outgoing, let incoming, let exit, let alsoLeaving, let buried, let completion):
+            bury(buried)
             transition(outgoing: outgoing, incoming: incoming, exit: exit,
                        alsoLeaving: alsoLeaving, completion: completion)
-        case .strike(let screens, let completion):
+        case .strike(let screens, let buried, let completion):
+            bury(buried)
             strike(screens: screens, completion: completion)
+        }
+    }
+
+    /**
+     Screens placed beneath the top by `setStack`: children from plan-issue, as a covered screen is, with no view on
+     stage and nothing parked. Each enters for the first time when it is uncovered, with `adopting` false — its
+     containment is already whole. A screen parented elsewhere is refused, as for a push.
+     */
+    private func bury(_ screens: [any Stageable]) {
+        for screen in screens where screen.parent !== self {
+            precondition(screen.parent == nil, "Stageable: stacking a screen that is already parented to another container")
+            addChild(screen)
+            screen.didMove(toParent: self)
         }
     }
 
@@ -416,7 +450,7 @@ open class StageVC: UIViewController {
 
             outgoing.didExit(exit)                                              // 5
             for screen in alsoLeaving {
-                screen.view.removeFromSuperview()
+                screen.viewIfLoaded?.removeFromSuperview()   // a buried screen never uncovered has no view to load
                 screen.willMove(toParent: nil)
                 screen.removeFromParent()
                 screen.didExit(.removed)
@@ -511,7 +545,7 @@ open class StageVC: UIViewController {
     private func strike(screens: [any Stageable], completion: ((Outcome) -> Void)?) {
         for screen in screens {
             screen.willExit(.removed)
-            screen.view.removeFromSuperview()
+            screen.viewIfLoaded?.removeFromSuperview()
             if rehearsed.remove(ObjectIdentifier(screen)) != nil { screen.view.isHidden = false }
             screen.willMove(toParent: nil)
             screen.removeFromParent()

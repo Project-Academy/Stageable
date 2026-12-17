@@ -49,7 +49,10 @@ pop()                     // removes the visible top — ALWAYS the top, not the
 replaceTop(with: next)    // advance-style: the stack does not grow
 popToRoot()
 stage?.setRoot(HomeVC())  // the stack is now this; everything queued is discarded
+stage?.setStack([home, topic, reader])  // the whole stack, reached in ONE transition
 ```
+
+`setStack` is for arriving somewhere deep — a deep link, a notification — without showing the way there. It moves once, from the screen showing to the new top; the screens beneath it are adopted but not loaded or entered until Back uncovers them, so each enters then as though it had been tapped to. Screens it doesn't name leave with that move. If the top is already showing nothing moves; only the stack beneath changes. Like `setRoot` it discards what is queued, and a screen named twice voids it. Build the screens (and fetch what they need) *first*, then call it once — `stage.screens` is the current stack, to add to it.
 
 Every command settles exactly once, saying which of three fates it took:
 
@@ -211,6 +214,7 @@ Each of these was found in shipped code, most in more than one app.
 8. **Treating `setRoot` as teardown.** It drops in-memory projections nothing else retains — it does not reclaim UserDefaults, statics, singletons, keychain or files, does not cancel in-flight `Task`s, and `removeFromParent` is not `deinit`. Correct teardown is one explicit pipeline; the root swap is a UI transition that happens to release some memory.
 9. **Keeping a parallel copy of stage state.** `top`, `depth` and `contains` are exposed so you don't have to. A `currentTop` field assigned from a transition hook reports the incoming screen while the outgoing one is still on screen.
 10. **Setting a transform on a prop view inside `willEnter()`.** Props park right after it returns, and the recorded value is the entrance *target* — a decorative pre-pose becomes the landing state. (The 2.2.0 engine silently discarded these; under 2.4 one shipped as a squished login screen.)
+11. **Walking to a deep screen one push at a time.** `popToRoot { push(a) }`, then `a` pushing `b` from its `didEnter`, shows every screen on the way and waits on each. Build the screens first and `setStack` once. (Books' links did this until `setStack` existed: a homework's solutions link slid four screens in over ~6 s.)
 
 ---
 

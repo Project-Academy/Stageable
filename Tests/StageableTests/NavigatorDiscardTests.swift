@@ -70,7 +70,7 @@ final class NavigatorDiscardTests: XCTestCase {
         _ = nav.enqueue(.setRoot(b, completion: nil))
         let (plan, settled) = nav.next()
         XCTAssertTrue(settled.isEmpty)
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _)? = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _)? = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === c)
         XCTAssertTrue(incoming === b)
@@ -94,7 +94,7 @@ final class NavigatorDiscardTests: XCTestCase {
 
         let (plan, settled) = nav.next()
         XCTAssertTrue(settled.isEmpty)
-        guard case .transition(_, let incoming, _, _, _)? = plan
+        guard case .transition(_, let incoming, _, _, _, _)? = plan
         else { return XCTFail("expected c's transition") }
         XCTAssertTrue(incoming === c)
         XCTAssertTrue(nav.top === c)
@@ -120,7 +120,7 @@ final class NavigatorDiscardTests: XCTestCase {
 
         _ = nav.next()                                      // b's transition
         let (plan, _) = nav.next()
-        guard case .transition(_, let incoming, _, _, _)? = plan
+        guard case .transition(_, let incoming, _, _, _, _)? = plan
         else { return XCTFail("expected c's transition") }
         XCTAssertTrue(incoming === c)
         XCTAssertEqual(nav.depth, 2)

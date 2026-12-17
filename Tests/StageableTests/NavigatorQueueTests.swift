@@ -39,7 +39,7 @@ final class NavigatorQueueTests: XCTestCase {
         for expected in [a, b, c] {
             let (plan, settled) = nav.next()
             XCTAssertTrue(settled.isEmpty)
-            guard case .transition(_, let incoming, _, _, _)? = plan
+            guard case .transition(_, let incoming, _, _, _, _)? = plan
             else { return XCTFail("expected a transition") }
             XCTAssertTrue(incoming === expected)
         }
@@ -56,7 +56,7 @@ final class NavigatorQueueTests: XCTestCase {
         let (plan, settled) = nav.next()
         XCTAssertEqual(settled.count, 1)
         guard case (.pop, .noop) = settled[0] else { return XCTFail("expected (.pop, .noop)") }
-        guard case .transition(_, let incoming, _, _, _)? = plan
+        guard case .transition(_, let incoming, _, _, _, _)? = plan
         else { return XCTFail("the push behind the noop never planned") }
         XCTAssertTrue(incoming === b)
     }
@@ -88,7 +88,7 @@ final class NavigatorQueueTests: XCTestCase {
 
         let (plan, settled) = nav.next()
         XCTAssertTrue(settled.isEmpty)
-        guard case .transition(let outgoing, let incoming, _, _, _)? = plan
+        guard case .transition(let outgoing, let incoming, _, _, _, _)? = plan
         else { return XCTFail("expected b's transition") }
         XCTAssertTrue(outgoing === a)
         XCTAssertTrue(incoming === b)

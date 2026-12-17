@@ -37,7 +37,7 @@ final class NavigatorTests: XCTestCase {
 
     func testFirstPushHasNoOutgoing() throws {
         let plan = try XCTUnwrap(plan(for: .push(a, completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertNil(outgoing)
         XCTAssertTrue(incoming === a)
@@ -50,7 +50,7 @@ final class NavigatorTests: XCTestCase {
     func testPushCoversTheTop() throws {
         _ = plan(for: .push(a, completion: nil))
         let plan = try XCTUnwrap(plan(for: .push(b, completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === a)
         XCTAssertTrue(incoming === b)
@@ -65,7 +65,7 @@ final class NavigatorTests: XCTestCase {
         _ = plan(for: .push(a, completion: nil))
         _ = plan(for: .push(b, completion: nil))
         let plan = try XCTUnwrap(plan(for: .pop(completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === b)
         XCTAssertTrue(incoming === a)
@@ -90,7 +90,7 @@ final class NavigatorTests: XCTestCase {
         _ = plan(for: .push(a, completion: nil))
         _ = plan(for: .push(b, completion: nil))
         let plan = try XCTUnwrap(plan(for: .replaceTop(c, completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === b)
         XCTAssertTrue(incoming === c)
@@ -103,7 +103,7 @@ final class NavigatorTests: XCTestCase {
 
     func testReplaceTopOnEmptyInstalls() throws {
         let plan = try XCTUnwrap(plan(for: .replaceTop(a, completion: nil)))
-        guard case .transition(let outgoing, let incoming, _, _, _) = plan
+        guard case .transition(let outgoing, let incoming, _, _, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertNil(outgoing)
         XCTAssertTrue(incoming === a)
@@ -117,7 +117,7 @@ final class NavigatorTests: XCTestCase {
         _ = plan(for: .push(b, completion: nil))
         _ = plan(for: .push(c, completion: nil))
         let plan = try XCTUnwrap(plan(for: .popToRoot(completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === c)
         XCTAssertTrue(incoming === a)
@@ -142,7 +142,7 @@ final class NavigatorTests: XCTestCase {
         _ = plan(for: .push(a, completion: nil))
         _ = plan(for: .push(b, completion: nil))
         let plan = try XCTUnwrap(plan(for: .setRoot(c, completion: nil)))
-        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, let exit, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertTrue(outgoing === b)
         XCTAssertTrue(incoming === c)
@@ -155,7 +155,7 @@ final class NavigatorTests: XCTestCase {
 
     func testSetRootOnEmptyInstalls() throws {
         let plan = try XCTUnwrap(plan(for: .setRoot(a, completion: nil)))
-        guard case .transition(let outgoing, let incoming, _, let alsoLeaving, _) = plan
+        guard case .transition(let outgoing, let incoming, _, let alsoLeaving, _, _) = plan
         else { return XCTFail("expected a transition") }
         XCTAssertNil(outgoing)
         XCTAssertTrue(incoming === a)
@@ -167,7 +167,7 @@ final class NavigatorTests: XCTestCase {
         _ = plan(for: .push(b, completion: nil))
         _ = plan(for: .push(c, completion: nil))
         let plan = try XCTUnwrap(plan(for: .setRoot(c, completion: nil)))
-        guard case .strike(let screens, _) = plan else { return XCTFail("expected a strike") }
+        guard case .strike(let screens, _, _) = plan else { return XCTFail("expected a strike") }
         XCTAssertEqual(screens.count, 2)
         XCTAssertTrue(screens.contains { $0 === a })
         XCTAssertTrue(screens.contains { $0 === b })
